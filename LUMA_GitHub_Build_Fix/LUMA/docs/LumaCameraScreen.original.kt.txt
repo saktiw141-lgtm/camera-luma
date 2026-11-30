@@ -1,0 +1,468 @@
+package com.luma.camera.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FlashAuto
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SwitchCamera
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Ink = Color(0xFF10110F)
+private val Glass = Color(0xAA171916)
+private val GlassBorder = Color(0x55FFFFFF)
+private val SoftWhite = Color(0xFFF7F7F2)
+private val MutedWhite = Color(0xBFFFFFFF)
+
+private data class LumaFilter(
+    val name: String,
+    val tint: Color,
+    val description: String
+)
+
+private val lumaFilters = listOf(
+    LumaFilter("Original", Color(0x00FFFFFF), "Natural"),
+    LumaFilter("Cinema", Color(0xFFB78B65), "Warm contrast"),
+    LumaFilter("Portra", Color(0xFFE4B98B), "Soft warmth"),
+    LumaFilter("Chrome", Color(0xFF6F8CA8), "Crisp color"),
+    LumaFilter("Vintage", Color(0xFFB78A55), "Analog tone"),
+    LumaFilter("Mono", Color(0xFF777777), "Black & white"),
+    LumaFilter("Fade", Color(0xFFB6B4A7), "Soft fade")
+)
+
+/**
+ * LUMA camera UI foundation.
+ *
+ * Replace CameraPreviewPlaceholder() with the actual CameraX preview.
+ * Wire the callback points to CameraX when integrating the camera engine.
+ */
+@Composable
+fun LumaCameraScreen(
+    modifier: Modifier = Modifier,
+    onCaptureClick: () -> Unit = {},
+    onGalleryClick: () -> Unit = {},
+    onSwitchCameraClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
+    onFlashClick: () -> Unit = {},
+    onGridClick: () -> Unit = {},
+    onZoomChanged: (Float) -> Unit = {},
+    onFilterSelected: (String) -> Unit = {}
+) {
+    var selectedZoom by remember { mutableFloatStateOf(1f) }
+    var selectedFilter by remember { mutableStateOf("Original") }
+    var flashEnabled by remember { mutableStateOf(false) }
+    var gridEnabled by remember { mutableStateOf(true) }
+    var showFocus by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Ink)
+    ) {
+        CameraPreviewPlaceholder(
+            selectedFilter = selectedFilter,
+            showGrid = gridEnabled,
+            modifier = Modifier.fillMaxSize(),
+            onTap = { showFocus = true }
+        )
+
+        if (showFocus) {
+            LaunchedEffect(showFocus) {
+                kotlinx.coroutines.delay(900)
+                showFocus = false
+            }
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(86.dp)
+                    .background(Color.Transparent, RoundedCornerShape(18.dp))
+                    .padding(2.dp)
+            ) {
+                Text("＋", color = Color.White, fontSize = 30.sp, modifier = Modifier.align(Alignment.Center))
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            TopControls(
+                flashEnabled = flashEnabled,
+                onFlash = {
+                    flashEnabled = !flashEnabled
+                    onFlashClick()
+                },
+                gridEnabled = gridEnabled,
+                onGrid = {
+                    gridEnabled = !gridEnabled
+                    onGridClick()
+                },
+                onSettings = onSettingsClick
+            )
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                ZoomControl(
+                    selectedZoom = selectedZoom,
+                    onZoomSelected = {
+                        selectedZoom = it
+                        onZoomChanged(it)
+                    },
+                    onSliderChanged = {
+                        selectedZoom = it
+                        onZoomChanged(it)
+                    }
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                FilterStrip(
+                    selectedFilter = selectedFilter,
+                    onSelect = {
+                        selectedFilter = it
+                        onFilterSelected(it)
+                    }
+                )
+
+                Spacer(Modifier.height(20.dp))
+
+                BottomControls(
+                    onGallery = onGalleryClick,
+                    onCapture = onCaptureClick,
+                    onSwitch = onSwitchCameraClick
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopControls(
+    flashEnabled: Boolean,
+    onFlash: () -> Unit,
+    gridEnabled: Boolean,
+    onGrid: () -> Unit,
+    onSettings: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        GlassPill(onClick = onFlash) {
+            Icon(Icons.Outlined.FlashAuto, contentDescription = "Flash", tint = SoftWhite)
+            Spacer(Modifier.width(7.dp))
+            Text(if (flashEnabled) "ON" else "AUTO", color = SoftWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("LUMA", color = SoftWhite, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
+            Text("⌄", color = MutedWhite, fontSize = 20.sp, lineHeight = 16.sp)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassIconButton(
+                icon = Icons.Outlined.GridOn,
+                description = "Grid",
+                selected = gridEnabled,
+                onClick = onGrid
+            )
+            GlassIconButton(
+                icon = Icons.Outlined.Settings,
+                description = "Settings",
+                onClick = onSettings
+            )
+        }
+    }
+}
+
+@Composable
+private fun ZoomControl(
+    selectedZoom: Float,
+    onZoomSelected: (Float) -> Unit,
+    onSliderChanged: (Float) -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Glass)
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            listOf(0.5f, 1f, 2f, 3f).forEach { zoom ->
+                val selected = selectedZoom == zoom
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) Color(0xCCFFFFFF) else Color.Transparent)
+                        .clickable { onZoomSelected(zoom) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "${zoom}x",
+                        color = if (selected) Ink else SoftWhite,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Slider(
+            value = selectedZoom,
+            onValueChange = onSliderChanged,
+            valueRange = 0.5f..3f,
+            modifier = Modifier.width(220.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = SoftWhite,
+                activeTrackColor = SoftWhite,
+                inactiveTrackColor = Color(0x66FFFFFF)
+            )
+        )
+    }
+}
+
+@Composable
+private fun FilterStrip(
+    selectedFilter: String,
+    onSelect: (String) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Glass)
+            .padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        contentPadding = PaddingValues(horizontal = 9.dp)
+    ) {
+        items(lumaFilters) { filter ->
+            val selected = filter.name == selectedFilter
+            Column(
+                modifier = Modifier
+                    .width(68.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (selected) Color(0x33FFFFFF) else Color.Transparent)
+                    .clickable { onSelect(filter.name) }
+                    .padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(57.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    filter.tint.copy(alpha = if (filter.name == "Original") 0.08f else 0.62f),
+                                    Color(0xFF46505A),
+                                    Color(0xFF202A25)
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        when (filter.name) {
+                            "Mono" -> "B&W"
+                            "Original" -> "O"
+                            else -> "L"
+                        },
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    filter.name,
+                    color = if (selected) Color.White else MutedWhite,
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomControls(
+    onGallery: () -> Unit,
+    onCapture: () -> Unit,
+    onSwitch: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            GlassIconButton(
+                icon = Icons.Outlined.PhotoLibrary,
+                description = "Gallery",
+                onClick = onGallery,
+                modifier = Modifier.size(58.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(82.dp)
+                    .shadow(12.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .padding(5.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFDFDFB))
+                    .clickable(onClick = onCapture),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+            }
+
+            GlassIconButton(
+                icon = Icons.Outlined.SwitchCamera,
+                description = "Switch camera",
+                onClick = onSwitch,
+                modifier = Modifier.size(58.dp)
+            )
+        }
+
+        Spacer(Modifier.height(17.dp))
+
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Color(0x99101210))
+                .padding(horizontal = 24.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(30.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("FILTER", color = MutedWhite, fontSize = 11.sp, letterSpacing = 1.sp)
+            Text("PHOTO", color = SoftWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("GALLERY", color = MutedWhite, fontSize = 11.sp, letterSpacing = 1.sp)
+        }
+    }
+}
+
+@Composable
+private fun CameraPreviewPlaceholder(
+    selectedFilter: String,
+    showGrid: Boolean,
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF6D7895),
+                        Color(0xFFB7A7A0),
+                        Color(0xFFE6A46F),
+                        Color(0xFF29382F)
+                    )
+                )
+            )
+            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }
+    ) {
+        // This is only a visual placeholder. Replace it with CameraX preview.
+        Box(Modifier.align(Alignment.Center).padding(top = 65.dp)) {
+            Text("CAMERA PREVIEW", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp, letterSpacing = 2.sp)
+        }
+        if (showGrid) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                repeat(2) { Box(Modifier.fillMaxHeight().width(0.5.dp).background(Color.White.copy(alpha = 0.25f))) }
+            }
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                repeat(2) { Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.25f))) }
+            }
+        }
+        if (selectedFilter != "Original") {
+            Box(Modifier.fillMaxSize().background(Color(0x18D6A16E)))
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(270.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0xAA080A08))
+                    )
+                )
+        )
+    }
+}
+
+@Composable
+private fun GlassPill(
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Glass)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+@Composable
+private fun GlassIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier.size(48.dp)
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (selected) Color(0xAAFFFFFF) else Glass)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = if (selected) Ink else SoftWhite,
+            modifier = Modifier.size(21.dp)
+        )
+    }
+}
